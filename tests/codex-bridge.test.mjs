@@ -173,6 +173,84 @@ test('detectCodexBinary probes PATH, MSIX, LOCALAPPDATA, macOS/Linux paths, enfo
   assert.equal(linuxRes.fromPath, true);
 });
 
+test('detectCodexBinary resolves native codex.exe from Windows npm shims and APPDATA\\npm fallback without spawning .cmd shims', async () => {
+  clearCodexCaches();
+  const npmPrefix = 'D:\\npm-global';
+  const nestedX64Exe = join(
+    npmPrefix,
+    'node_modules',
+    '@openai',
+    'codex',
+    'node_modules',
+    '@openai',
+    'codex-win32-x64',
+    'vendor',
+    'x86_64-pc-windows-msvc',
+    'bin',
+    'codex.exe'
+  );
+  const probedCommands = [];
+  const shimRes = await detectCodexBinary({
+    force: true,
+    platform: 'win32',
+    arch: 'x64',
+    home: 'C:\\FakeHome',
+    env: { LOCALAPPDATA: 'C:\\FakeLocal', APPDATA: 'C:\\FakeRoaming', PATH: npmPrefix },
+    existsFn: p => p === nestedX64Exe || p === join('C:\\FakeHome', '.codex'),
+    execFn: async (cmd, args) => {
+      probedCommands.push(cmd);
+      if (cmd === 'where.exe') {
+        return { ok: true, exitCode: 0, stdout: `${npmPrefix}\\codex\r\n${npmPrefix}\\codex.cmd\r\n`, stderr: '' };
+      }
+      if (cmd === nestedX64Exe && args[0] === '--version') {
+        return { ok: true, exitCode: 0, stdout: 'codex-cli 0.171.0\n', stderr: '' };
+      }
+      return { ok: false, exitCode: 1, stdout: '', stderr: '' };
+    }
+  });
+  assert.equal(shimRes.available, true);
+  assert.equal(shimRes.path, nestedX64Exe);
+  assert.equal(shimRes.version, '0.171.0');
+  assert.equal(shimRes.source, 'codex-cli');
+  assert.equal(shimRes.fromPath, true);
+  assert.equal(shimRes.hasCodexHome, true);
+  assert.equal(probedCommands.includes(`${npmPrefix}\\codex`), false);
+  assert.equal(probedCommands.includes(`${npmPrefix}\\codex.cmd`), false);
+  assert.equal(probedCommands.includes('powershell.exe'), false);
+
+  // Fallback to %APPDATA%\npm when where.exe finds nothing (hoisted arm64 layout)
+  const hoistedArmExe = join(
+    'C:\\FakeRoaming',
+    'npm',
+    'node_modules',
+    '@openai',
+    'codex-win32-arm64',
+    'vendor',
+    'aarch64-pc-windows-msvc',
+    'bin',
+    'codex.exe'
+  );
+  const appDataRes = await detectCodexBinary({
+    force: true,
+    platform: 'win32',
+    arch: 'arm64',
+    home: 'C:\\FakeHome',
+    env: { LOCALAPPDATA: 'C:\\FakeLocal', APPDATA: 'C:\\FakeRoaming', PATH: 'C:\\Windows\\System32' },
+    existsFn: p => p === hoistedArmExe,
+    execFn: async (cmd, args) => {
+      if (cmd === hoistedArmExe && args[0] === '--version') {
+        return { ok: true, exitCode: 0, stdout: 'codex-cli 0.172.0\n', stderr: '' };
+      }
+      return { ok: false, exitCode: 1, stdout: '', stderr: '' };
+    }
+  });
+  assert.equal(appDataRes.available, true);
+  assert.equal(appDataRes.path, hoistedArmExe);
+  assert.equal(appDataRes.version, '0.172.0');
+  assert.equal(appDataRes.source, 'codex-cli');
+  assert.equal(appDataRes.fromPath, false);
+});
+
 test('readCodexConfigDefaults reads only top-level model, model_reasoning_effort, and model_context_window before any [section]', () => {
   const sampleToml = [
     '# Codex config',
