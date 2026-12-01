@@ -2890,3 +2890,89 @@ test('betaTranslateTargetLang decouples thinking & inline activity translation f
 
   controller.dispose();
 });
+
+test('Streaming pendingTail sends useCache: false, evicts superseded tail from memo, and aborts superseded in-flight tail requests', async () => {
+  const harness = createHarness({
+    enabled: true,
+    language: 'zh-CN',
+    betaThinkingTranslate: true,
+    betaThinkingDisplay: 'replace',
+    betaThinkingTrigger: 'auto'
+  }, { useFakeTimers: true });
+  const { h, document, api, env, timers, requests, flushMicrotasks } = harness;
+
+  const trigger = h('button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' },
+    h('span', { className: 'animate-spin' }),
+    'Thinking...'
+  );
+  const tailP = h('p', {}, 'Half written tail');
+  const mdEl = h('div', { 'data-markdown-root': 'true' },
+    h('p', {}, 'Completed first paragraph.'),
+    tailP
+  );
+  const view = h('div', { 'data-testid': 'conversation-view' },
+    h('div', {}, trigger, h('div', {}, mdEl))
+  );
+  document.body.appendChild(view);
+
+  const pendingTailResolvers = new Map();
+  harness.setRequestHandler((method, params) => {
+    if (method === 'beta.translateThinking') {
+      if (params.text === 'Completed first paragraph.') {
+        return { ok: true, text: '[ZH] Completed first paragraph.', cached: false, engineUsed: 'free' };
+      }
+      return new Promise(resolve => {
+        pendingTailResolvers.set(params.reqId, resolve);
+      });
+    }
+    return { ok: true };
+  });
+
+  const controller = api.mountBetaAi(env);
+  await flushMicrotasks();
+
+  // Flush first pendingTail after 480ms idle
+  timers.advance(500);
+  await flushMicrotasks();
+  const tailReq1 = requests.find(r => r.method === 'beta.translateThinking' && r.params.text === 'Half written tail');
+  assert.ok(tailReq1, 'pendingTail should flush after 480ms');
+  assert.equal(tailReq1.params.useCache, false, 'pendingTail must opt out of persistent disk cache');
+
+  // While tailReq1 is still in-flight, streaming grows the tail -> must abort tailReq1!
+  tailP.textContent = 'Half written tail now extended.';
+  controller.sync();
+  await flushMicrotasks();
+  assert.ok(
+    requests.some(r => r.method === 'beta.abortTranslate' && r.params.reqId === tailReq1.params.reqId),
+    'Superseded in-flight pendingTail request must be aborted'
+  );
+
+  // Flush tailReq2, let it finish, then grow tail again -> superseded prefix must be evicted from frontend memo
+  timers.advance(500);
+  await flushMicrotasks();
+  const tailReq2 = requests.find(r => r.method === 'beta.translateThinking' && r.params.text === 'Half written tail now extended.');
+  assert.ok(tailReq2);
+  assert.equal(tailReq2.params.useCache, false);
+  pendingTailResolvers.get(tailReq2.params.reqId)({
+    ok: true,
+    text: '[ZH] Half written tail now extended.',
+    cached: false,
+    engineUsed: 'free'
+  });
+  await flushMicrotasks();
+
+  tailP.textContent = 'Half written tail now extended even further.';
+  controller.sync();
+  await flushMicrotasks();
+
+  // Superseded tail prefix was evicted from frontend memo (new block with that stale prefix misses memo)
+  const trigger2 = h('button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' }, 'Thought for 1s');
+  const mdEl2 = h('div', { 'data-markdown-root': 'true' }, h('p', {}, 'Half written tail now extended.'));
+  view.appendChild(h('div', {}, trigger2, h('div', {}, mdEl2)));
+  controller.sync();
+  await flushMicrotasks();
+  const stalePrefixReqs = requests.filter(r => r.method === 'beta.translateThinking' && r.params.text === 'Half written tail now extended.');
+  assert.equal(stalePrefixReqs.length, 2, 'Superseded tail prefix must be evicted from frontend memo');
+
+  controller.dispose();
+});
