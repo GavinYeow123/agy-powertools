@@ -12632,3 +12632,184 @@ test('Issue #237: native-host quota.observe wires settings.syncSharedQuotaPool f
   assert.equal(pooled.estimates[0].observedRequests, 3);
   assert.ok(pooled.estimates[0].estimateTokens > 0);
 });
+
+test('Composer telemetry polish: <0.1% label, logarithmic SpeedIcon dial, thinking token share/tip, subagent parity, and letterboxed SVG hover', async () => {
+  const p = page(true);
+  p.context.location.pathname = '/c/conv-polish-pr3';
+  const card = { isConnected: true, children: [], insertBefore(n) { n.isConnected = true; this.children.push(n); } };
+  const modelBtn = {
+    isConnected: true,
+    parentElement: card,
+    nextSibling: null,
+    textContent: 'Gemini 4 Neon (High)',
+    closest: sel => (sel === '.surface-composer-card' ? card : null)
+  };
+  const subLeftRow = { isConnected: true, children: [], insertBefore(n) { n.isConnected = true; this.children.push(n); } };
+  const subCard = {
+    isConnected: true,
+    querySelector: sel => (sel.includes('agy-composer-footer') ? subLeftRow : null)
+  };
+  p.document.querySelectorAll = sel => {
+    if (sel === '[data-testid="model-selector-trigger"]') return [modelBtn];
+    if (sel === '.surface-composer-card') return [subCard];
+    return [];
+  };
+  p.context.getComputedStyle = () => ({ display: 'flex' });
+
+  const rendered = new Map();
+  const stateStores = new Map();
+  let activeSlot = 'root';
+  let hookIdx = 0;
+  let idSeq = 0;
+  p.context.React = {
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat() }),
+    Fragment: 'fragment',
+    useEffect() {},
+    useId: () => `:r${++idSeq}:`,
+    useRef: init => ({ current: init }),
+    useState: init => {
+      if (!stateStores.has(activeSlot)) stateStores.set(activeSlot, []);
+      const arr = stateStores.get(activeSlot);
+      const i = hookIdx++;
+      if (!(i in arr)) arr[i] = typeof init === 'function' ? init() : init;
+      return [arr[i], v => { arr[i] = typeof v === 'function' ? v(arr[i]) : v; }];
+    },
+    useSyncExternalStore: (_, getSnap) => getSnap()
+  };
+  p.context.HC = ({ children }) => ({ type: 'HC', props: {}, children });
+  p.context.IC = ({ children }) => ({ type: 'IC', props: {}, children });
+  p.context.JC = props => ({ type: 'JC', props, children: props.children || [] });
+  p.context.Uy = props => ({ type: 'Uy', props, children: props.children || [] });
+  p.context.k0 = props => ({ type: 'k0', props, children: props.children || [] });
+  p.context.ReactDOM = {
+    createRoot(mount) {
+      return {
+        render(el) { rendered.set(mount.dataset?.agyPowertoolsRoot, el); },
+        unmount() {}
+      };
+    }
+  };
+  p.context.__agyNativeAdapter.wrap = el => el;
+  p.context.__agyNativeAdapter.installPage = () => true;
+  p.context.__agyNativeAdapter.composerCascadeId = el => (el === subCard ? 'sub-pr3' : 'conv-polish-pr3');
+  p.context.__agyNativeAdapter.subagents = () => [{ id: 'sub-pr3', parentId: 'conv-polish-pr3', title: 'Helper', status: 'running', stepCount: 2 }];
+
+  const baseTs = 1796000000000;
+  const sampleState = {
+    conversationId: 'conv-polish-pr3',
+    modelName: 'Gemini 4 Neon (High)',
+    costUsd: 0.05,
+    contextWindow: {
+      usedTokens: 420, maxTokens: 1000000, usedPercent: 0,
+      compactedPending: false, compactions: 0,
+      categories: [{ key: 'chat', label: 'Chat Messages', tokens: 420, percent: 0 }],
+      hasOrchestrator: true,
+      models: [
+        { key: 'planner:neon', role: 'planner', shortName: 'Neon', fullName: 'Gemini 4 Neon', usedTokens: 420, maxTokens: 1000000, usedPercent: 0.1, compactions: 0, isCurrent: true },
+        { key: 'execution:hydrogen', role: 'execution', shortName: 'Hydrogen', fullName: 'Gemini 4 Hydrogen', usedTokens: 200, maxTokens: 1000000, usedPercent: 0.1, compactions: 0, isCurrent: false }
+      ]
+    },
+    telemetry: {
+      turnCount: 1, stepCount: 3, totalTokens: 5420, requestCount: 2, errorCount: 0, toolCount: 0,
+      tps: 110, peakTps: 200, latestTps: 180, cacheHitPercent: 50,
+      inputTokens: 2000, cacheReadTokens: 2000, outputTokens: 1000, thinkingTokens: 300,
+      modelTimeMs: 3000, toolTimeMs: null, avgTtftMs: 500
+    },
+    progress: { status: 'complete', toolCount: 0, recentActivity: [], tasks: [] },
+    turns: [{ turnNumber: 1, status: 'complete' }],
+    requests: [
+      { id: 'r1', tps: 100, model: 'Gemini 4 Neon', timestampMs: baseTs + 1000 },
+      { id: 'r2', tps: 180, model: 'Gemini 4 Neon', timestampMs: baseTs + 2000 }
+    ],
+    errors: []
+  };
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    queueMicrotask(() => {
+      if (req.method === 'settings.get') {
+        p.context.__agyPowertoolsReceive(req.id, { enabled: true, contextRing: true, speedStats: true, subagentTelemetry: true, language: 'zh-CN' });
+      } else if (req.method === 'state') {
+        p.context.__agyPowertoolsReceive(req.id, JSON.parse(JSON.stringify(sampleState)));
+      } else if (req.method === 'subagents.stats') {
+        p.context.__agyPowertoolsReceive(req.id, {
+          items: {
+            'sub-pr3': {
+              conversationId: 'sub-pr3',
+              modelName: 'Gemini 4 Hydrogen',
+              shortModel: 'Hydrogen',
+              contextWindow: { usedTokens: 12000, maxTokens: 200000, usedPercent: 6, compactedPending: true, categories: [] },
+              telemetry: { totalTokens: 12000, tps: 95, latestTps: 140, requestCount: 2, errorCount: 0, toolCount: 0 }
+            }
+          }
+        });
+      } else {
+        p.context.__agyPowertoolsReceive(req.id, { ok: true });
+      }
+    });
+  };
+  p.context.__agyInitialSettings = { enabled: true, contextRing: true, speedStats: true, subagentTelemetry: true, language: 'zh-CN' };
+  vm.runInContext(source, p.context);
+  await new Promise(r => setTimeout(r, 40));
+
+  const expand = node => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) return node.map(expand);
+    if (typeof node.type === 'function') return expand(node.type({ ...(node.props || {}), children: node.children }));
+    return { ...node, children: (Array.isArray(node.children) ? node.children : [node.children]).map(expand) };
+  };
+  const findAll = (node, pred, acc = []) => {
+    if (!node || typeof node !== 'object') return acc;
+    if (Array.isArray(node)) { for (const c of node) findAll(c, pred, acc); return acc; }
+    if (pred(node)) acc.push(node);
+    findAll(node.children, pred, acc);
+    return acc;
+  };
+  const collectText = node => {
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (!node || typeof node !== 'object') return '';
+    if (Array.isArray(node)) return node.map(collectText).join(' ');
+    return collectText(node.children);
+  };
+  const renderSlot = (slot, el) => { activeSlot = slot; hookIdx = 0; return expand(el); };
+
+  const ringTree = renderSlot('ring', rendered.get('ring'));
+  // 1. Non-zero tokens with 0% rounded percentage displays <0.1%
+  const ctxTrigger = findAll(ringTree, n => n.props?.['data-testid'] === 'agy-context-ring-trigger')[0];
+  assert.ok(collectText(ctxTrigger).includes('<0.1%'));
+
+  // 2. SpeedIcon needle differentiates high-TPS models (180 tok/s does not saturate at 105 deg)
+  const spdTrigger = findAll(ringTree, n => n.props?.['data-testid'] === 'agy-speed-stats-trigger')[0];
+  const needle = findAll(spdTrigger, n => n.type === 'line')[0];
+  const degMatch = String(needle.props.style.transform || '').match(/rotate\((-?\d+)deg\)/);
+  assert.ok(degMatch, 'Expected needle rotation');
+  const deg180 = Number(degMatch[1]);
+  assert.ok(deg180 > 60 && deg180 < 105, `Expected 180 tok/s needle between 60 and 105 deg, got ${deg180}`);
+
+  // 3. Thinking token row is indented, shows share %, and explains inclusion in Output without middle dots
+  const thinkingRow = findAll(ringTree, n => n.props?.['data-testid'] === 'agy-stats-thinking-row')[0];
+  assert.ok(thinkingRow);
+  assert.match(thinkingRow.props.className, /\bpl-4\b/);
+  assert.ok(String(thinkingRow.props['data-pt-tip'] || '').includes('输出'));
+  assert.ok(collectText(thinkingRow).includes('30%'));
+  assert.equal(/[\u00b7\u2022\u2027\u30fb]/.test(collectText(ringTree)), false);
+
+  // 4. Letterboxed SVG hover maps cursor inside centered viewBox accurately
+  const rawRing = rendered.get('ring').type(rendered.get('ring').props);
+  const statsPopup = findAll(rawRing, n => n.props?.['data-testid'] === 'agy-stats-popup')[0];
+  const statsEl = statsPopup.children[0];
+  let statsTree = renderSlot('stats-hover', statsEl);
+  const sparkSvg = findAll(statsTree, n => n.props?.['data-testid'] === 'agy-spark-svg')[0];
+  // Rendered box is 344x52 (244x52 viewBox centered with 50px left/right letterbox). clientX=55 -> relX=5 -> point #1
+  sparkSvg.props.onMouseMove({ clientX: 55, currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 344, height: 52 }) } });
+  statsTree = renderSlot('stats-hover', statsEl);
+  assert.equal(collectText(findAll(statsTree, n => n.props?.['data-testid'] === 'agy-spark-readout')[0]), '#1 100 tok/s');
+
+  // 5. SubagentComposerEntry parity: uses latestTps (140) and ≈ prefix when compactedPending
+  const subTree = renderSlot('sub', rendered.get('subagent-composer'));
+  const subCtxTrigger = findAll(subTree, n => n.props?.['data-testid'] === 'agy-subagent-context-ring-trigger')[0];
+  const subSpdTrigger = findAll(subTree, n => n.props?.['data-testid'] === 'agy-subagent-speed-stats-trigger')[0];
+  assert.ok(collectText(subCtxTrigger).includes('≈6%'));
+  assert.ok(collectText(subSpdTrigger).includes('140 tok/s'));
+
+  p.context.__agyPowertools.dispose();
+});
