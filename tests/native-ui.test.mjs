@@ -12632,3 +12632,132 @@ test('Issue #237: native-host quota.observe wires settings.syncSharedQuotaPool f
   assert.equal(pooled.estimates[0].observedRequests, 3);
   assert.ok(pooled.estimates[0].estimateTokens > 0);
 });
+
+test('ContextDetails handles post-compact cache suppression, unknown/overflow capacity bars, swatch index alignment, and partial payloads', async () => {
+  const mountWithState = async sampleState => {
+    const p = page(true);
+    p.context.location.pathname = `/c/${sampleState.conversationId}`;
+    const card = { isConnected: true, children: [], insertBefore(n) { n.isConnected = true; this.children.push(n); } };
+    const modelBtn = {
+      isConnected: true,
+      parentElement: card,
+      nextSibling: null,
+      textContent: 'Gemini 4 Neon (High)',
+      closest: sel => (sel === '.surface-composer-card' ? card : null)
+    };
+    p.document.querySelectorAll = sel => (sel === '[data-testid="model-selector-trigger"]' ? [modelBtn] : []);
+    p.context.getComputedStyle = () => ({ display: 'flex' });
+
+    let lastRingEl = null;
+    let idSeq = 0;
+    p.context.React = {
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat() }),
+      Fragment: 'fragment',
+      useEffect() {},
+      useId: () => `:r${++idSeq}:`,
+      useRef: init => ({ current: init }),
+      useState: init => [typeof init === 'function' ? init() : init, () => {}],
+      useSyncExternalStore: (_, getSnap) => getSnap()
+    };
+    p.context.HC = ({ children }) => ({ type: 'HC', props: {}, children });
+    p.context.IC = ({ children }) => ({ type: 'IC', props: {}, children });
+    p.context.JC = props => ({ type: 'JC', props, children: props.children || [] });
+    p.context.Uy = props => ({ type: 'Uy', props, children: props.children || [] });
+    p.context.k0 = props => ({ type: 'k0', props, children: props.children || [] });
+    p.context.ReactDOM = {
+      createRoot(mount) {
+        return {
+          render(el) { if (mount.dataset?.agyPowertoolsRoot === 'ring') lastRingEl = el; },
+          unmount() {}
+        };
+      }
+    };
+    p.context.__agyNativeAdapter.wrap = el => el;
+    p.context.__agyNativeAdapter.installPage = () => true;
+    p.context.__agyNativeAdapter.composerCascadeId = () => sampleState.conversationId;
+    p.context.__agyPowertoolsHost = raw => {
+      const req = JSON.parse(raw);
+      queueMicrotask(() => {
+        if (req.method === 'settings.get') {
+          p.context.__agyPowertoolsReceive(req.id, { enabled: true, contextRing: true, speedStats: true, language: 'zh-CN' });
+        } else if (req.method === 'state') {
+          p.context.__agyPowertoolsReceive(req.id, JSON.parse(JSON.stringify(sampleState)));
+        } else {
+          p.context.__agyPowertoolsReceive(req.id, { ok: true });
+        }
+      });
+    };
+    p.context.__agyInitialSettings = { enabled: true, contextRing: true, speedStats: true, language: 'zh-CN' };
+    vm.runInContext(source, p.context);
+    await new Promise(r => setTimeout(r, 30));
+
+    const expand = node => {
+      if (!node || typeof node !== 'object') return node;
+      if (Array.isArray(node)) return node.map(expand);
+      if (typeof node.type === 'function') return expand(node.type({ ...(node.props || {}), children: node.children }));
+      return { ...node, children: (Array.isArray(node.children) ? node.children : [node.children]).map(expand) };
+    };
+    const findAll = (node, pred, acc = []) => {
+      if (!node || typeof node !== 'object') return acc;
+      if (Array.isArray(node)) { for (const c of node) findAll(c, pred, acc); return acc; }
+      if (pred(node)) acc.push(node);
+      findAll(node.children, pred, acc);
+      return acc;
+    };
+    const ringTree = expand(lastRingEl);
+    return { p, ringTree, findAll };
+  };
+
+  // 1. compactedPending hides stale pre-compact step cache breakdown
+  const compacted = await mountWithState({
+    conversationId: 'conv-ctx-pr2-compact',
+    contextWindow: {
+      usedTokens: 18000, maxTokens: 200000, usedPercent: 9,
+      compactedPending: true, preCompactPercent: 88, compactions: 1,
+      inputTokens: 12000, cacheReadTokens: 165000,
+      categories: [{ key: 'chat', label: 'Chat Messages', tokens: 18000, percent: 9 }]
+    },
+    telemetry: { turnCount: 5, stepCount: 12, totalTokens: 200000, requestCount: 5, errorCount: 0, toolCount: 2 },
+    requests: [], turns: [], errors: []
+  });
+  assert.equal(compacted.findAll(compacted.ringTree, n => n.props?.['data-testid'] === 'agy-compact-pending-badge').length, 1);
+  assert.equal(compacted.findAll(compacted.ringTree, n => n.props?.['data-testid'] === 'agy-step-cache-breakdown').length, 0);
+  compacted.p.context.__agyPowertools.dispose();
+
+  // 2. Over-capacity (maxTokens: null, usedTokens > reportedMaxTokens): full error ring + relative category bars + aligned fallback colors
+  const overflow = await mountWithState({
+    conversationId: 'conv-ctx-pr2-overflow',
+    contextWindow: {
+      usedTokens: 300000, maxTokens: null, reportedMaxTokens: 256000, usedPercent: null,
+      compactedPending: false, compactions: 0,
+      categories: [
+        { key: 'zero-cat', label: 'CustomZero', tokens: 0, percent: null },
+        { key: 'alpha', label: 'CustomAlpha', tokens: 225000, percent: null },
+        { key: 'beta', label: 'CustomBeta', tokens: 75000, percent: null }
+      ]
+    },
+    telemetry: { turnCount: 2, stepCount: 4, totalTokens: 300000, requestCount: 2, errorCount: 0, toolCount: 0 },
+    requests: [], turns: [], errors: []
+  });
+  const trigger = overflow.findAll(overflow.ringTree, n => n.props?.['data-testid'] === 'agy-context-ring-trigger')[0];
+  assert.equal(trigger.props.style.color, 'var(--error)');
+  const ringCircles = overflow.findAll(trigger, n => n.type === 'circle');
+  assert.equal(ringCircles[1].props.strokeDashoffset, 0, 'Over-capacity ring must render full (offset 0) instead of empty');
+  const alphaSeg = overflow.findAll(overflow.ringTree, n => n.props?.['data-testid'] === 'agy-ctx-seg-alpha')[0];
+  const betaSeg = overflow.findAll(overflow.ringTree, n => n.props?.['data-testid'] === 'agy-ctx-seg-beta')[0];
+  const alphaRow = overflow.findAll(overflow.ringTree, n => n.props?.['data-testid'] === 'agy-ctx-row-alpha')[0];
+  assert.ok(alphaSeg && betaSeg && alphaRow);
+  assert.equal(alphaSeg.props.style.width, '75%');
+  assert.equal(betaSeg.props.style.width, '25%');
+  assert.equal(alphaSeg.props.style.background, alphaRow.children[0].props.style.background, 'Bar segment and legend swatch must share color index');
+  overflow.p.context.__agyPowertools.dispose();
+
+  // 3. Partial payload without contextWindow/telemetry must not throw
+  const partial = await mountWithState({
+    conversationId: 'conv-ctx-pr2-partial',
+    requests: [], turns: [], errors: []
+  });
+  assert.equal(partial.findAll(partial.ringTree, n => n.props?.['data-testid'] === 'agy-context-breakdown').length, 1);
+  assert.equal(partial.findAll(partial.ringTree, n => n.props?.['data-testid'] === 'agy-session-stats').length, 1);
+  partial.p.context.__agyPowertools.dispose();
+});
