@@ -1348,6 +1348,7 @@ test('runCodexExec inactivity watchdog keeps active streaming runs alive past id
 test('listCodexModels escalates app-server SIGTERM to SIGKILL after timeout when child ignores SIGTERM', async () => {
   clearCodexCaches();
   const tmp = makeTempDir('agy-codex-sigkill-');
+  let keepAlive = null;
   try {
     const signals = [];
     const fakeBin = join(tmp.dir, 'codex-stub');
@@ -1363,9 +1364,13 @@ test('listCodexModels escalates app-server SIGTERM to SIGKILL after timeout when
         child.exitCode = null;
         child.killed = false;
         if (args[0] === 'app-server') {
+          // Keep a ref'd handle simulating a live hung OS process so Node 22 does not exit before unref'd timeoutTimer fires.
+          keepAlive = setTimeout(() => {}, 10_000);
           child.kill = sig => {
             signals.push(sig);
             if (sig === 'SIGKILL') {
+              clearTimeout(keepAlive);
+              keepAlive = null;
               child.killed = true;
               child.exitCode = 137;
               child.emit('exit', 137, 'SIGKILL');
@@ -1395,6 +1400,7 @@ test('listCodexModels escalates app-server SIGTERM to SIGKILL after timeout when
     await new Promise(r => setTimeout(r, 320));
     assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
   } finally {
+    if (keepAlive) clearTimeout(keepAlive);
     tmp.clean();
   }
 });
