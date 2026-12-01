@@ -1081,6 +1081,43 @@ test('sidebar monitor supports drag-resizing, keyboard resizing, Home/double-cli
   nodes = collectNodes(mon2.RunningGroup());
   assert.equal(nodes.find(n => n.props?.['data-testid'] === 'agy-sidebar-running-list').props.style.maxHeight, '212px');
   assert.equal(storage.has('agy-powertools:sidebar-running-group-height'), false);
+
+  // Window blur mid-drag must restore body cursor/userSelect and detach listeners
+  const blurBefore = winListeners.get('blur')?.size || 0;
+  const keydownBefore = winListeners.get('keydown')?.size || 0;
+  handleNode = collectNodes(mon2.RunningGroup()).find(n => n.props?.['data-testid'] === 'agy-sidebar-running-resize');
+  handleNode.props.onPointerDown({
+    button: 0,
+    clientY: 200,
+    preventDefault() {},
+    stopPropagation() {},
+    currentTarget: { parentElement: { querySelector: () => ({ getBoundingClientRect: () => ({ height: 212 }) }) } }
+  });
+  assert.equal(document.body.style.cursor, 'row-resize');
+  assert.equal(document.body.style.userSelect, 'none');
+  win.emit('pointermove', { clientY: 260 });
+  win.emit('blur', {});
+  assert.equal(document.body.style.cursor, '');
+  assert.equal(document.body.style.userSelect, '');
+  assert.equal(winListeners.get('pointermove')?.size || 0, 0);
+  assert.equal(winListeners.get('blur')?.size || 0, blurBefore);
+
+  // Escape mid-drag reverts height without persisting and restores cursor/userSelect
+  const heightBeforeEsc = storage.get('agy-powertools:sidebar-running-group-height');
+  handleNode = collectNodes(mon2.RunningGroup()).find(n => n.props?.['data-testid'] === 'agy-sidebar-running-resize');
+  handleNode.props.onPointerDown({
+    button: 0,
+    clientY: 200,
+    preventDefault() {},
+    stopPropagation() {},
+    currentTarget: { parentElement: { querySelector: () => ({ getBoundingClientRect: () => ({ height: 272 }) }) } }
+  });
+  win.emit('pointermove', { clientY: 360 });
+  win.emit('keydown', { key: 'Escape', preventDefault() {} });
+  assert.equal(document.body.style.cursor, '');
+  assert.equal(document.body.style.userSelect, '');
+  assert.equal(storage.get('agy-powertools:sidebar-running-group-height'), heightBeforeEsc);
+  assert.equal(winListeners.get('keydown')?.size || 0, keydownBefore);
   mon2.dispose();
 });
 
