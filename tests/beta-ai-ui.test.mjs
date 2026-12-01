@@ -2890,3 +2890,98 @@ test('betaTranslateTargetLang decouples thinking & inline activity translation f
 
   controller.dispose();
 });
+
+test('Incremental streaming failures do not retry-storm on sync(), preserve Retry button, keep control bar DOM stable, and clearTranslationMemo invalidates frontend LRU', async () => {
+  const harness = createHarness({
+    enabled: true,
+    language: 'zh-CN',
+    betaThinkingTranslate: true,
+    betaThinkingDisplay: 'replace',
+    betaThinkingTrigger: 'auto',
+    betaComposerPredict: true
+  }, { useFakeTimers: true });
+  const { h, document, api, env, requests, flushMicrotasks } = harness;
+
+  const trigger = h('button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' },
+    h('span', { className: 'animate-spin' }),
+    'Thinking...'
+  );
+  const mdEl = h('div', { 'data-markdown-root': 'true' },
+    h('p', {}, 'Paragraph one fails initially.'),
+    h('p', {}, 'Paragraph two succeeds immediately.'),
+    h('p', {}, 'Still streaming tail')
+  );
+  const view = h('div', { 'data-testid': 'conversation-view' },
+    h('div', {}, trigger, h('div', {}, mdEl))
+  );
+  document.body.appendChild(view);
+
+  let failFirst = true;
+  harness.setRequestHandler((method, params) => {
+    if (method === 'beta.translateThinking') {
+      if (params.text === 'Paragraph one fails initially.' && failFirst) {
+        return { ok: false, error: 'HTTP 429 rate limited' };
+      }
+      return { ok: true, text: `[ZH] ${params.text}`, cached: false, engineUsed: 'free' };
+    }
+    return { ok: true };
+  });
+
+  const controller = api.mountBetaAi(env);
+  await flushMicrotasks();
+
+  // Only 2 requests fired (one per ready paragraph); failed para 1 must NOT keep firing on repeated sync() ticks
+  assert.equal(requests.filter(r => r.method === 'beta.translateThinking').length, 2);
+  controller.sync();
+  controller.sync();
+  controller.sync();
+  await flushMicrotasks();
+  assert.equal(requests.filter(r => r.method === 'beta.translateThinking').length, 2);
+
+  // Even though paragraph 2 succeeded, Retry button & error remain visible for failed paragraph 1
+  const retryBtnBefore = view.querySelector('[data-testid="agy-thinking-translate-retry"]');
+  const toggleBtnBefore = view.querySelector('[data-testid="agy-thinking-translate-toggle"]');
+  assert.ok(retryBtnBefore, 'Retry button should remain visible while a paragraph failed');
+  assert.ok(toggleBtnBefore, 'Toggle button should exist');
+
+  // Unchanged sync() ticks must keep the exact same button DOM nodes (no click drop / focus loss)
+  controller.sync();
+  assert.strictEqual(view.querySelector('[data-testid="agy-thinking-translate-retry"]'), retryBtnBefore);
+  assert.strictEqual(view.querySelector('[data-testid="agy-thinking-translate-toggle"]'), toggleBtnBefore);
+
+  // Clicking Retry clears failedParas and retries paragraph 1 cleanly
+  failFirst = false;
+  retryBtnBefore.click();
+  await flushMicrotasks();
+  assert.equal(requests.filter(r => r.method === 'beta.translateThinking').length, 3);
+  assert.equal(view.querySelector('[data-testid="agy-thinking-translate-retry"]'), null);
+  const translatedBody = view.querySelector('.agy-beta-translate-body');
+  assert.ok(translatedBody.textContent.includes('[ZH] Paragraph one fails initially.'));
+  assert.ok(translatedBody.textContent.includes('[ZH] Paragraph two succeeds immediately.'));
+
+  // Finish streaming and verify clearTranslationMemo() forces fresh RPC on re-open
+  trigger.textContent = 'Thought for 3s';
+  controller.sync();
+  await flushMicrotasks();
+  const countBeforeClear = requests.filter(r => r.method === 'beta.translateThinking').length;
+
+  // Collapse & clear frontend memo -> re-expand must trigger fresh RPC instead of stale memo
+  trigger.setAttribute('aria-expanded', 'false');
+  controller.sync();
+  controller.clearTranslationMemo();
+  trigger.setAttribute('aria-expanded', 'true');
+  controller.sync();
+  await flushMicrotasks();
+  assert.equal(requests.filter(r => r.method === 'beta.translateThinking').length, countBeforeClear + 1);
+
+  // Turning betaThinkingTranslate off while another beta feature stays enabled also clears frontend memo
+  const countBeforeDisable = requests.filter(r => r.method === 'beta.translateThinking').length;
+  harness.setOptions({ betaThinkingTranslate: false });
+  controller.sync();
+  harness.setOptions({ betaThinkingTranslate: true });
+  controller.sync();
+  await flushMicrotasks();
+  assert.equal(requests.filter(r => r.method === 'beta.translateThinking').length, countBeforeDisable + 1);
+
+  controller.dispose();
+});
