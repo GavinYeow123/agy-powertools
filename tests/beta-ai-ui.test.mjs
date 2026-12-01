@@ -2202,17 +2202,19 @@ test('Inline activity translation translates steps/focus/loading/summaries, pres
   assert.equal(batchReqs[0].params.texts.includes('Makefile'), false);
   assert.equal(batchReqs[0].params.texts.includes('.gitignore'), false);
 
-  // Verify translated text & tooltips
+  // Verify translated text & tooltips (hover shows translated + original even in default replace mode)
   assert.equal(stepSpan.textContent, '正在检查认证中间件');
   assert.equal(stepSpan.hasAttribute('title'), false);
-  assert.equal(stepSpan.getAttribute('data-pt-tip'), '正在检查认证中间件');
+  assert.equal(stepSpan.getAttribute('data-pt-tip'), '正在检查认证中间件\nInspecting authentication middleware');
   assert.equal(focusSpan.textContent, '正在更新配置加载器');
+  assert.equal(focusSpan.getAttribute('data-pt-tip'), '正在更新配置加载器\nUpdating configuration loader');
   assert.equal(loadingShimmer.textContent, '正在分析工作区...');
   assert.equal(loadingEl.getAttribute('data-pt-tip'), 'Analyzing workspace...');
 
   // Verify middle dot stripped and replaced with ' - ' + localized exit code (ZERO middle dots!)
   assert.equal(summarySpan.textContent, '运行单元测试 - 退出码 0');
   assert.equal(/[\u00b7\u2022\u2027\u30fb]/.test(summarySpan.textContent), false);
+  assert.equal(summarySpan.getAttribute('data-pt-tip'), '运行单元测试 - 退出码 0\nRun unit tests \u00b7 Exited with code 0');
 
   // Hardening 2: native-i18n.js localized title & data-agy-original-title preserved untouched!
   assert.equal(i18nSpan.textContent, '正在检查数据库结构');
@@ -2343,7 +2345,7 @@ test('Inline activity translation translates steps/focus/loading/summaries, pres
   assert.equal(pendingBatches.length, 2);
   const secondBatchReqId = pendingBatches[1].params.reqId;
   assert.equal(aiItems[0].textContent, '[AI] Checking module number 1 now');
-  assert.equal(aiItems[0].getAttribute('data-pt-tip'), '[AI] Checking module number 1 now');
+  assert.equal(aiItems[0].getAttribute('data-pt-tip'), '[AI] Checking module number 1 now\nChecking module number 1 now');
 
   // Dispose while second batch is in-flight -> aborts in-flight batch and restores 100% of DOM cleanly!
   controller.dispose();
