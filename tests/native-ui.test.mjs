@@ -12632,3 +12632,117 @@ test('Issue #237: native-host quota.observe wires settings.syncSharedQuotaPool f
   assert.equal(pooled.estimates[0].observedRequests, 3);
   assert.ok(pooled.estimates[0].estimateTokens > 0);
 });
+
+test('SessionStatsDetails excludes aux compaction requests from sparkline, aligns window avg, and formats sub-second TTFT', async () => {
+  const p = page(true);
+  p.context.location.pathname = '/c/conv-spark-pr1';
+  const card = { isConnected: true, children: [], insertBefore(n) { n.isConnected = true; this.children.push(n); } };
+  const modelBtn = {
+    isConnected: true,
+    parentElement: card,
+    nextSibling: null,
+    textContent: 'Gemini 4 Neon (High)',
+    closest: sel => (sel === '.surface-composer-card' ? card : null)
+  };
+  p.document.querySelectorAll = sel => (sel === '[data-testid="model-selector-trigger"]' ? [modelBtn] : []);
+  p.context.getComputedStyle = () => ({ display: 'flex' });
+
+  let lastRingEl = null;
+  let idSeq = 0;
+  p.context.React = {
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat() }),
+    Fragment: 'fragment',
+    useEffect() {},
+    useId: () => `:r${++idSeq}:`,
+    useRef: init => ({ current: init }),
+    useState: init => [typeof init === 'function' ? init() : init, () => {}],
+    useSyncExternalStore: (_, getSnap) => getSnap()
+  };
+  p.context.HC = ({ children }) => ({ type: 'HC', props: {}, children });
+  p.context.IC = ({ children }) => ({ type: 'IC', props: {}, children });
+  p.context.JC = props => ({ type: 'JC', props, children: props.children || [] });
+  p.context.Uy = props => ({ type: 'Uy', props, children: props.children || [] });
+  p.context.k0 = props => ({ type: 'k0', props, children: props.children || [] });
+  p.context.ReactDOM = {
+    createRoot(mount) {
+      return {
+        render(el) { if (mount.dataset?.agyPowertoolsRoot === 'ring') lastRingEl = el; },
+        unmount() {}
+      };
+    }
+  };
+  p.context.__agyNativeAdapter.wrap = el => el;
+  p.context.__agyNativeAdapter.installPage = () => true;
+  p.context.__agyNativeAdapter.composerCascadeId = () => 'conv-spark-pr1';
+  const baseTs = 1796000000000;
+  // Earlier session avg was slow (30 tok/s), recent decode requests are 80 & 100 tok/s, plus an aux compaction at 8 tok/s
+  const requests = [
+    { id: 'r1', tps: 80, outputTokens: 800, tpsDurationMs: 10000, model: 'Gemini 4 Neon', timestampMs: baseTs + 1000 },
+    { id: 'cp1', kind: 'compaction', role: 'compaction', tps: 8, outputTokens: 80, tpsDurationMs: 10000, model: 'Gemini 4 Neon', timestampMs: baseTs + 2000 },
+    { id: 'r2', tps: 100, outputTokens: 1000, tpsDurationMs: 10000, model: 'Gemini 4 Neon', timestampMs: baseTs + 3000 }
+  ];
+  const sampleState = {
+    conversationId: 'conv-spark-pr1',
+    modelName: 'Gemini 4 Neon (High)',
+    costUsd: 0.12,
+    contextWindow: { usedTokens: 50000, maxTokens: 1000000, usedPercent: 5, categories: [] },
+    telemetry: {
+      turnCount: 2, stepCount: 6, totalTokens: 60000, requestCount: 3, errorCount: 0, toolCount: 1,
+      tps: 30, peakTps: 100, latestTps: 100, cacheHitPercent: 80,
+      inputTokens: 10000, cacheReadTokens: 40000, outputTokens: 1880, thinkingTokens: 200,
+      modelTimeMs: 25000, toolTimeMs: 1000, avgTtftMs: 260
+    },
+    progress: { status: 'complete', toolCount: 1, recentActivity: [], tasks: [] },
+    turns: [{ turnNumber: 1, status: 'complete' }],
+    requests,
+    errors: []
+  };
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    queueMicrotask(() => {
+      if (req.method === 'settings.get') {
+        p.context.__agyPowertoolsReceive(req.id, { enabled: true, contextRing: true, speedStats: true, language: 'zh-CN' });
+      } else if (req.method === 'state') {
+        p.context.__agyPowertoolsReceive(req.id, JSON.parse(JSON.stringify(sampleState)));
+      } else {
+        p.context.__agyPowertoolsReceive(req.id, { ok: true });
+      }
+    });
+  };
+  p.context.__agyInitialSettings = { enabled: true, contextRing: true, speedStats: true, language: 'zh-CN' };
+  vm.runInContext(source, p.context);
+  await new Promise(r => setTimeout(r, 30));
+
+  const expand = node => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) return node.map(expand);
+    if (typeof node.type === 'function') return expand(node.type({ ...(node.props || {}), children: node.children }));
+    return { ...node, children: (Array.isArray(node.children) ? node.children : [node.children]).map(expand) };
+  };
+  const findAll = (node, pred, acc = []) => {
+    if (!node || typeof node !== 'object') return acc;
+    if (Array.isArray(node)) { for (const c of node) findAll(c, pred, acc); return acc; }
+    if (pred(node)) acc.push(node);
+    findAll(node.children, pred, acc);
+    return acc;
+  };
+  const collectText = node => {
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (!node || typeof node !== 'object') return '';
+    if (Array.isArray(node)) return node.map(collectText).join(' ');
+    return collectText(node.children);
+  };
+
+  const ringTree = lastRingEl.type(lastRingEl.props);
+  const statsPopup = findAll(ringTree, n => n.props?.['data-testid'] === 'agy-stats-popup')[0];
+  const statsTree = expand(statsPopup.children[0]);
+  const text = collectText(statsTree);
+
+  // Compaction request excluded -> only 2 decode requests plotted, weighted window avg = (800+1000)/(20s) = 90 tok/s (not session avg 30)
+  assert.ok(text.includes('近 2 次 均值 90 tok/s'), `Expected window avg 90 tok/s for 2 decode requests, got: ${text}`);
+  // Sub-second TTFT displays milliseconds instead of rounding to 0秒
+  assert.ok(text.includes('260ms'), `Expected 260ms TTFT readout, got: ${text}`);
+  assert.equal(text.includes('0秒'), false, `Sub-second TTFT must not round to 0秒: ${text}`);
+
+  p.context.__agyPowertools.dispose();
+});
