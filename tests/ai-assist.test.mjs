@@ -1325,6 +1325,14 @@ test('maskTechnicalMarkdown and unmaskTechnicalMarkdown are collision-free, pres
   assert.equal(crlfRes.tokens.filter(t => t.kind === 'fenced-code').length, 1);
   assert.equal(crlfRes.tokens.filter(t => t.kind === 'hr').length, 1);
   assert.equal(unmaskTechnicalMarkdown(crlfRes.masked, crlfRes.tokens).text, crlfSample);
+
+  const mixedFullwidth = maskTechnicalMarkdown('Check `foo()` and `bar()` now.');
+  const mangledMixed = mixedFullwidth.masked
+    .replace('{{0}}', '{｛０｝}')
+    .replace('{{1}}', '｛{ １ }｝');
+  const restoredMixed = unmaskTechnicalMarkdown(mangledMixed, mixedFullwidth.tokens);
+  assert.equal(restoredMixed.ok, true);
+  assert.equal(restoredMixed.text, 'Check `foo()` and `bar()` now.');
 });
 
 test('shouldSkipTranslation skips empty, code-only, symbol-only, and same-language text while translating foreign text', () => {
@@ -1802,6 +1810,93 @@ test('translateBatch handles dedup, Google HTML / Edge batch fallback, token fal
   } finally {
     rmSync(aiPersistDir, { recursive: true, force: true });
   }
+});
+
+test('translateGoogleHtmlBatch / translateMicrosoftEdgeBatch propagate TIMEOUT instead of AbortError, and batch token-drop fallback deprioritizes failed transport', async () => {
+  const hangingFetcher = (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(init.signal.reason || new Error('aborted')), { once: true });
+  });
+
+  await assert.rejects(
+    () => translateGoogleHtmlBatch(['Hello world'], 'zh-CN', { fetcher: hangingFetcher, timeoutMs: 25 }),
+    err => err?.name === 'TimeoutError' && err?.code === 'TIMEOUT'
+  );
+  await assert.rejects(
+    () => translateMicrosoftEdgeBatch(['Hello world'], 'zh-CN', { fetcher: hangingFetcher, timeoutMs: 25 }),
+    err => err?.name === 'TimeoutError' && err?.code === 'TIMEOUT'
+  );
+
+  // External abort still throws AbortError
+  const extCtrl = new AbortController();
+  setTimeout(() => extCtrl.abort(new Error('cancelled by caller')), 10);
+  await assert.rejects(
+    () => translateGoogleHtmlBatch(['Hello world'], 'zh-CN', { fetcher: hangingFetcher, signal: extCtrl.signal, timeoutMs: 500 }),
+    err => err?.name === 'AbortError'
+  );
+
+  // Batch timeout on google-html falls back to edge batch cleanly
+  const called = [];
+  const translator = createThinkingTranslator({
+    dataDir: null,
+    fallbackTimeoutMs: 30,
+    fetcher: async (url, init) => {
+      called.push(url);
+      if (url.includes('translate-pa.googleapis.com')) {
+        return await hangingFetcher(url, init);
+      }
+      if (url.includes('edge.microsoft.com')) {
+        const list = JSON.parse(init.body);
+        return makeJsonResponse(list.map(s => `[EDGE-FB] ${s}`));
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }
+  });
+  const timeoutRes = await translator.translateBatch({
+    items: ['Checking timeout fallback', 'Verifying edge rescue'],
+    targetLang: 'zh-CN',
+    engine: 'free'
+  });
+  assert.equal(timeoutRes.ok, true);
+  assert.equal(timeoutRes.transport, 'edge');
+  assert.equal(timeoutRes.results[0].text, '[EDGE-FB] Checking timeout fallback');
+  assert.equal(called.some(u => u.includes('translate-pa.googleapis.com')), true);
+  assert.equal(called.some(u => u.includes('edge.microsoft.com')), true);
+
+  // When google-html batch drops a placeholder, single-item fallback tries non-google-html transport first
+  const retryOrder = [];
+  const tDrop = createThinkingTranslator({
+    dataDir: null,
+    fetcher: async (url, init) => {
+      if (url.includes('translate-pa.googleapis.com')) {
+        const list = JSON.parse(init.body)[0][0];
+        if (list.length > 1) {
+          retryOrder.push('google-html-batch');
+          return makeJsonResponse([list.map(s => (s.includes('{{0}}') ? '已丢弃' : `[GHTML] ${s}`))]);
+        }
+        retryOrder.push('google-html-single');
+        return makeJsonResponse([[`[GHTML-S] ${list[0]}`]]);
+      }
+      if (url.includes('translate.googleapis.com')) {
+        retryOrder.push('google-gtx-single');
+        const q = decodeURIComponent(String(init.body || '').replace(/^q=/, ''));
+        return makeJsonResponse([[[`[GTX] ${q}`, q]]]);
+      }
+      if (url.includes('edge.microsoft.com')) {
+        retryOrder.push('edge-single');
+        const list = JSON.parse(init.body);
+        return makeJsonResponse(list.map(s => `[EDGE] ${s}`));
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }
+  });
+  const dropRes = await tDrop.translateBatch({
+    items: ['Normal summary line', 'Updating `settings.json` safely'],
+    targetLang: 'zh-CN',
+    engine: 'free'
+  });
+  assert.equal(dropRes.ok, true);
+  assert.equal(dropRes.results[1].text, '[GTX] Updating `settings.json` safely');
+  assert.deepEqual(retryOrder, ['google-html-batch', 'google-gtx-single']);
 });
 
 // ============================================================================
