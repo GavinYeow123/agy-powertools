@@ -5998,3 +5998,59 @@ test('createAccountsStore preserves availableModels across reload for auto-switc
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Overview validates stale accountFilter, preserves alias/device names from i18n, and handles >130k requests without Math.min stack overflow', () => {
+  const now = Date.now();
+  // 1. Stale selected account falls back to 'all' instead of stranding Overview at 0 requests
+  {
+    const ui = createPanelHarness(
+      {
+        activeId: 'a1',
+        accounts: [
+          { id: 'a1', email: 'alice@example.com', alias: 'Settings' },
+          { id: 'a2', email: 'bob@example.com', alias: 'Work' }
+        ]
+      },
+      { overviewRange: 'today', language: 'zh-CN', multiAccount: true }
+    );
+    const initialDash = {
+      activeAccountEmail: 'alice@example.com',
+      accountEmails: ['alice@example.com', 'bob@example.com', 'gone@example.com'],
+      devices: [
+        { deviceId: 'dev-1', deviceName: 'Settings', isLocal: true },
+        { deviceId: 'dev-2', deviceName: 'Overview', isLocal: false }
+      ],
+      requests: [
+        { id: 'r1', conversationId: 'c1', timestampMs: now - 5_000, model: 'Gemini 4 Neon', inputTokens: 100, cacheReadTokens: 0, outputTokens: 50, costUsd: 0.01, status: 'success', accountEmail: 'alice@example.com', deviceId: 'dev-1', deviceName: 'Settings' },
+        { id: 'r2', conversationId: 'c2', timestampMs: now - 4_000, model: 'Gemini 4 Neon', inputTokens: 100, cacheReadTokens: 0, outputTokens: 50, costUsd: 0.01, status: 'success', accountEmail: 'gone@example.com', deviceId: 'dev-2', deviceName: 'Overview' }
+      ]
+    };
+    let tree = ui.renderOverview(initialDash);
+    // Device names matching i18n keys ('Overview') are preserved instead of translated to '概览'
+    assert.equal(ui.collectText(ui.find(tree, 'agy-overview-device-filter-dev-2')).trim(), 'Overview');
+    // Manually select 'gone@example.com'
+    ui.find(tree, 'agy-overview-account-filter-gone@example.com').props.onClick();
+    tree = ui.renderOverview(initialDash);
+    assert.equal(ui.find(tree, 'agy-overview-account-filter-gone@example.com').props.selected, true);
+    // Account disappears (e.g., peer sync disabled): must fall back to 'all' and still show remaining requests
+    const shrunkDash = {
+      activeAccountEmail: 'alice@example.com',
+      accountEmails: ['alice@example.com', 'bob@example.com'],
+      requests: [initialDash.requests[0]]
+    };
+    tree = ui.renderOverview(shrunkDash);
+    assert.equal(ui.find(tree, 'agy-overview-account-filter-all').props.selected, true);
+    assert.ok(ui.find(tree, 'agy-model-statistics'));
+  }
+
+  // 2. Huge request array (>130k) does not throw RangeError in oldestTimestamp calculation
+  {
+    const ui = createPanelHarness(null, { overviewRange: 'today', language: 'zh-CN' });
+    const huge = new Array(130_000);
+    const oldTs = now - 10 * 86_400_000;
+    for (let i = 0; i < huge.length; i++) {
+      huge[i] = { id: `h-${i}`, conversationId: 'ch', timestampMs: oldTs + i, model: 'Gemini 4 Neon', inputTokens: 1, cacheReadTokens: 0, outputTokens: 1, costUsd: 0, status: 'success' };
+    }
+    assert.doesNotThrow(() => ui.renderOverview({ requests: huge }));
+  }
+});
