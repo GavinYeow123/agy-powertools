@@ -6005,7 +6005,7 @@ test('Overview charts fix sub-dollar cost sparkline, yearly heatmap future/peak 
 
   // 1. Sub-dollar cost sparkline scales to peak instead of clamping max to 1, and USD donut tip is formatted cleanly
   {
-    const ui = createPanelHarness(null, { overviewRange: 'today', language: 'zh-CN', currency: 'USD', pricingMode: 'standard' });
+    const ui = createPanelHarness(null, { overviewRange: '24h', language: 'zh-CN', currency: 'USD', pricingMode: 'standard' });
     const dash = {
       requests: [
         { id: 'c1', conversationId: 'cv1', projectName: 'p1', projectPath: '/work/p1', timestampMs: now - 10_000, model: 'Gemini 4 Neon (High)', inputTokens: 1000, cacheReadTokens: 0, outputTokens: 200, ttftMs: 1200, streamingMs: 1000, durationMs: 2200, costUsd: 0.01, status: 'success' },
@@ -6041,6 +6041,8 @@ test('Overview charts fix sub-dollar cost sparkline, yearly heatmap future/peak 
   {
     const ui = createPanelHarness(null, { overviewRange: 'all', language: 'zh-CN' });
     const todayDate = new Date(now);
+    const todayStart = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate()).getTime();
+    const todayTs = Math.max(todayStart, now - 1000);
     const pad2 = v => String(v).padStart(2, '0');
     const todayKey = `${todayDate.getFullYear()}-${pad2(todayDate.getMonth() + 1)}-${pad2(todayDate.getDate())}`;
     const dash = {
@@ -6048,7 +6050,7 @@ test('Overview charts fix sub-dollar cost sparkline, yearly heatmap future/peak 
         // Huge spike 420 days ago (outside visible 365+dow window)
         { id: 'old-huge', conversationId: 'c0', timestampMs: now - 420 * day, model: 'Gemini 4 Neon', inputTokens: 10_000_000, cacheReadTokens: 0, outputTokens: 1_000_000, costUsd: 50, status: 'success' },
         // Moderate usage today
-        { id: 'today-mod', conversationId: 'c1', timestampMs: now - 60_000, model: 'Gemini 4 Neon', inputTokens: 10_000, cacheReadTokens: 0, outputTokens: 1_000, costUsd: 0.05, status: 'success' }
+        { id: 'today-mod', conversationId: 'c1', timestampMs: todayTs, model: 'Gemini 4 Neon', inputTokens: 10_000, cacheReadTokens: 0, outputTokens: 1_000, costUsd: 0.05, status: 'success' }
       ]
     };
     const tree = ui.renderOverview(dash);
@@ -6062,7 +6064,7 @@ test('Overview charts fix sub-dollar cost sparkline, yearly heatmap future/peak 
 
   // 4. ProjectUsage: unpriced cost shows '-', selecting 6th project highlights '__other__', and 7d bucket tips include HH:MM
   {
-    const ui = createPanelHarness(null, { overviewRange: 'week', language: 'zh-CN' });
+    const ui = createPanelHarness(null, { overviewRange: 'weeklyQuota', language: 'zh-CN' });
     const reqs = Array.from({ length: 6 }, (_, i) => ({
       id: `p-${i}`,
       conversationId: `pc-${i}`,
@@ -6100,7 +6102,7 @@ test('Overview charts fix sub-dollar cost sparkline, yearly heatmap future/peak 
 
   // 5. Distribution shows empty state for 0-token error-only requests & empty model id falls back to '未知模型'
   {
-    const ui = createPanelHarness(null, { overviewRange: 'today', language: 'zh-CN' });
+    const ui = createPanelHarness(null, { overviewRange: '24h', language: 'zh-CN' });
     const tree = ui.renderOverview({
       requests: [
         { id: 'err-only', conversationId: 'ce1', timestampMs: now - 5_000, model: '', inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, costUsd: null, status: 'error', error: '503' }
