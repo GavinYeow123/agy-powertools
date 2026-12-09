@@ -1127,7 +1127,7 @@ test('Issue #458: resolveIntentTurns matches Markdown-formatted transcript repli
   assert.strictEqual(await resolveIntentTurns('intent-md', wrongDom, root), wrongDom);
 });
 
-test('buildSessionSnapshot hydrates in-flight tool start times from SQLite before transcript flushes GENERIC results', t => {
+test('buildSessionSnapshot requires a matching SQLite tool call ID before transcript flushes GENERIC results', t => {
   const dir = mkdtempSync(join(tmpdir(), 'agy-inflight-tool-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cid = 'conv-inflight';
@@ -1152,14 +1152,18 @@ test('buildSessionSnapshot hydrates in-flight tool start times from SQLite befor
   const startedAt = seconds => field(32, uint(1, epoch + seconds));
   const db = new DatabaseSync(join(dir, 'conversations', `${cid}.db`));
   db.exec('CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);');
-  db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB);');
+  db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB);');
   const insertStep = db.prepare('INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)');
   insertStep.run(0, 14, 3, pack(time(0), end(1)));
   insertStep.run(1, 15, 3, pack(time(1), end(2)));
-  insertStep.run(2, 132, 3, pack(time(2), startedAt(2), end(3)));
+  const toolCall = (id, name) => pack(field(1, id), field(2, name));
+  db.prepare('UPDATE steps SET step_payload = ? WHERE idx = 1').run(field(20, pack(
+    field(7, toolCall('focus-call', 'update_focus')),
+    field(7, toolCall('command-call', 'run_command'))
+  )));
+  insertStep.run(2, 132, 3, pack(time(2), startedAt(2), end(3), field(4, toolCall('focus-call', 'update_focus'))));
   // Step 3 (run_command) is currently running in DB (startedMs set, completedMs absent) and not yet in transcript.jsonl
-  insertStep.run(3, 132, 2, pack(time(2), startedAt(3)));
-  db.close();
+  insertStep.run(3, 132, 2, pack(time(2), startedAt(3), field(4, toolCall('command-call', 'run_command'))));
 
   const snap = parseSessionData(cid, { includeSessions: false, strict: true, includeToolDetails: false, appDataDir: dir });
   assert.equal(snap.progress.status, 'running');
@@ -1170,4 +1174,14 @@ test('buildSessionSnapshot hydrates in-flight tool start times from SQLite befor
   assert.equal(snap.progress.recentActivity[0].status, 'complete');
   assert.equal(snap.progress.recentActivity[1].status, 'running');
   assert.equal(snap.progress.recentActivity[1].label, 'Run test suite');
+  assert.equal(snap.progress.phaseStartedAtMs, (epoch + 3) * 1000);
+
+  // An adjacent tool of the same name can still belong to another planner response.
+  db.prepare('UPDATE steps SET metadata = ? WHERE idx = 3')
+    .run(pack(time(2), startedAt(4), field(4, toolCall('unrelated-command', 'run_command'))));
+  db.close();
+  readDatabase(dir, cid, { force: true });
+  const unrelated = parseSessionData(cid, { includeSessions: false, strict: true, includeToolDetails: false, appDataDir: dir });
+  assert.equal(unrelated.progress.recentActivity[1].status, 'recorded');
+  assert.notEqual(unrelated.progress.phaseStartedAtMs, (epoch + 4) * 1000);
 });

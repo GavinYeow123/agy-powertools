@@ -401,18 +401,35 @@ test('parseUpdateFocus and readProgress handle update_focus, parallel running to
       stepIndexStart:10,status:'running',startedAtMs:1000,
       toolCalls:[
         {id:'c0',toolName:'update_focus',itemLabel:'update_focus',startedAtIso:new Date(2000).toISOString(),completedAtIso:null},
-        {id:'c1',toolName:'run_command',itemLabel:'Run unit tests',startedAtIso:new Date(2500).toISOString(),completedAtIso:null}
+        {id:'c1',toolName:'read_file',itemLabel:'Read file A',startedAtIso:new Date(2250).toISOString(),completedAtIso:null},
+        {id:'c2',callId:'command-a',toolName:'run_command',itemLabel:'Run unit tests',startedAtIso:new Date(2500).toISOString(),completedAtIso:null},
+        {id:'c3',callId:'command-b',toolName:'run_command',itemLabel:'Run lint',startedAtIso:new Date(3000).toISOString(),completedAtIso:null}
       ]
     };
 
     // 1. Parallel tool still running (activeToolName) overrides a finished trailing step (lastStatus=3)
-    const pParallel=readProgress(dir,'c-focus',[turn],steps,6000,null,{
+    const exec = {
       conversationId:'c-focus',turnStartStepIndex:10,status:2,
-      live:{waiting:false,lastCase:'generic',lastStatus:3,hasThinking:false,hasResponse:false,toolCallCount:0,toolName:'run_command',activeToolName:'run_command'}
-    });
+      live:{waiting:false,lastCase:'generic',lastStatus:3,hasThinking:false,hasResponse:false,toolCallCount:0,toolName:'run_command',activeToolName:'run_command',activeToolCallId:'command-b'}
+    };
+    const pParallel=readProgress(dir,'c-focus',[turn],steps,6000,null,exec);
     assert.equal(pParallel.phase,'tool');
-    assert.equal(pParallel.phaseDetail,'Run unit tests');
+    assert.equal(pParallel.phaseDetail,'Run lint');
+    assert.equal(pParallel.phaseStartedAtMs,3000);
+    assert.equal(pParallel.phaseElapsedMs,3000);
     assert.equal(pParallel.focus,'Running verification suite');
+
+    const older=readProgress(dir,'c-focus',[turn],steps,6000,null,{...exec,live:{...exec.live,activeToolCallId:'command-a'}});
+    assert.equal(older.phaseDetail,'Run unit tests');
+    assert.equal(older.phaseStartedAtMs,2500);
+
+    const unseen=readProgress(dir,'c-focus',[turn],steps,6000,null,{...exec,live:{...exec.live,activeToolCallId:'command-c'}});
+    assert.equal(unseen.phaseDetail,'run_command');
+    assert.equal(unseen.phaseStartedAtMs,null);
+
+    const disk=readProgress(dir,'c-focus',[turn],steps,6000,null);
+    assert.equal(disk.phaseDetail,'Run lint');
+    assert.equal(disk.phaseStartedAtMs,3000);
 
     // 2. Active plannerResponse dispatching tool calls reports tool phase instead of waiting-model
     const idleToolsTurn={stepIndexStart:10,status:'running',startedAtMs:1000,toolCalls:[]};

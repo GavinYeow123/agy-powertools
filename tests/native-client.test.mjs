@@ -2330,7 +2330,7 @@ test('executionState surfaces active parallel tool and waiting tool even when a 
         { step: { case: 'userInput', value: {} }, status: 3 },
         { step: { case: 'plannerResponse', value: { toolCalls: [{ name: 'update_focus' }, { name: 'run_command' }, { name: 'read_file' }] } }, status: 3 },
         { step: { case: 'generic', value: {} }, status: 2, metadata: { toolCall: { name: 'update_focus' } } },
-        { step: { case: 'generic', value: {} }, status: 2, metadata: { toolCall: { name: 'run_command' } } },
+        { step: { case: 'generic', value: {} }, status: 2, metadata: { toolCall: { name: 'run_command', id: 'command-call' } } },
         { step: { case: 'generic', value: {} }, status: 3, metadata: { toolCall: { name: 'read_file' } } }
       ]
     }
@@ -2347,6 +2347,7 @@ test('executionState surfaces active parallel tool and waiting tool even when a 
   const runningExec = JSON.parse(JSON.stringify(context.__agyNativeAdapter.executionState('conv-parallel')));
   assert.equal(runningExec.live.lastStatus, 3);
   assert.equal(runningExec.live.activeToolName, 'run_command');
+  assert.equal(runningExec.live.activeToolCallId, 'command-call');
   assert.equal(runningExec.live.toolName, 'run_command');
 
   snapshot = {
