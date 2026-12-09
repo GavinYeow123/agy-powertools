@@ -1126,3 +1126,48 @@ test('Issue #458: resolveIntentTurns matches Markdown-formatted transcript repli
   const wrongDom = [{ user, assistant: '总结\n完全不相关的回复。\n...\nconst ok = true;', stepIndex: 4 }];
   assert.strictEqual(await resolveIntentTurns('intent-md', wrongDom, root), wrongDom);
 });
+
+test('buildSessionSnapshot hydrates in-flight tool start times from SQLite before transcript flushes GENERIC results', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-inflight-tool-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cid = 'conv-inflight';
+  const logs = join(dir, 'brain', cid, '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  mkdirSync(join(dir, 'conversations'), { recursive: true });
+
+  writeFileSync(join(logs, 'transcript.jsonl'), [
+    { step_index: 0, type: 'USER_INPUT', content: 'run tests' },
+    {
+      step_index: 1,
+      type: 'PLANNER_RESPONSE',
+      content: '',
+      tool_calls: [
+        { name: 'update_focus', args: { focus: '"Running verification checks"' } },
+        { name: 'run_command', args: { CommandLine: 'npm test', toolSummary: 'Run test suite' } }
+      ]
+    },
+    { step_index: 2, type: 'GENERIC', content: 'OK' }
+  ].map(s => JSON.stringify(s)).join('\n') + '\n');
+
+  const startedAt = seconds => field(32, uint(1, epoch + seconds));
+  const db = new DatabaseSync(join(dir, 'conversations', `${cid}.db`));
+  db.exec('CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);');
+  db.exec('CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB);');
+  const insertStep = db.prepare('INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)');
+  insertStep.run(0, 14, 3, pack(time(0), end(1)));
+  insertStep.run(1, 15, 3, pack(time(1), end(2)));
+  insertStep.run(2, 132, 3, pack(time(2), startedAt(2), end(3)));
+  // Step 3 (run_command) is currently running in DB (startedMs set, completedMs absent) and not yet in transcript.jsonl
+  insertStep.run(3, 132, 2, pack(time(2), startedAt(3)));
+  db.close();
+
+  const snap = parseSessionData(cid, { includeSessions: false, strict: true, includeToolDetails: false, appDataDir: dir });
+  assert.equal(snap.progress.status, 'running');
+  assert.equal(snap.progress.focus, 'Running verification checks');
+  assert.equal(snap.progress.phase, 'tool');
+  assert.equal(snap.progress.phaseDetail, 'Run test suite');
+  assert.equal(snap.progress.recentActivity.length, 2);
+  assert.equal(snap.progress.recentActivity[0].status, 'complete');
+  assert.equal(snap.progress.recentActivity[1].status, 'running');
+  assert.equal(snap.progress.recentActivity[1].label, 'Run test suite');
+});
