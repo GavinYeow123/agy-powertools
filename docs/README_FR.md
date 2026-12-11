@@ -325,6 +325,30 @@ Les extensions ci-dessous sont maintenues et publiées indépendamment par des a
 
 ## Historique des versions
 
+### v2.21.0-beta.5
+
+**Nouveautés**
+- **accounts** Lors de l'ajout d'un compte, si le navigateur ne termine pas la connexion seul, vous pouvez coller le lien de retour localhost de la barre d'adresse pour continuer
+- **accounts** Exportez les comptes de cet ordinateur dans un fichier et importez-les sur un autre, en choisissant les comptes dans les deux sens. Les comptes importés sont vérifiés au premier changement et, s'ils sont invalides, le compte précédent est rétabli (Windows)
+- **accounts** Refonte de la fenêtre d'ajout de compte, qui affiche maintenant les comptes contenus dans le fichier choisi
+- **subagents** Envoyez des instructions supplémentaires à un sous-agent externe en cours d'exécution sans l'arrêter, et les sous-agents peuvent poser une question à la conversation principale quand ils ont besoin d'une décision (PR #555)
+- **ui** Nouveau bouton pour redémarrer Antigravity dans le panneau rapide et la page complète (PR #558)
+- **plugins** Ajout d'Agent Team et de Follow-up Suggestion Cards à la liste des plugins de la communauté (PR #557, PR #563)
+
+**Correctifs**
+- **composer** Les messages déjà envoyés ne réapparaissent plus dans le champ de saisie quand vous revenez à une conversation (#516, #564, #565, PR #550)
+- **codex** Codex du Microsoft Store n'est plus signalé comme non installé quand sa détection prend trop de temps (#568)
+- **update** Les mises à jour dans l'application n'échouent plus à chaque fois avec le message indiquant qu'une mise à jour est en cours (#475)
+- **accounts** La confirmation à l'activation du changement de compte indique maintenant qu'alterner entre comptes pour contourner les limites d'utilisation peut enfreindre les Conditions d'utilisation de Google (#567)
+- **macos** Les appels d'outils MCP ne sont plus tous bloqués après l'installation sur macOS (#554, PR #562)
+- **ui** Le bouton du mode vocal ne reste plus visible quand l'option pour le masquer est activée (#559, PR #560)
+- **subagents** Suppression du cadre bleu carré autour du champ de saisie de la barre latérale des sous-agents (#553)
+- **launcher** Le message au démarrage donne maintenant la vraie raison, Powertools ne s'est pas chargé avec Antigravity cette fois, au lieu d'annoncer une mise à jour (#547)
+- **ssh** En SSH, un Node distant compatible avec les statistiques est privilégié ; s'il est trop ancien, les statistiques de session demandent Node.js 22.13 ou plus récent (#539)
+- **outline** Les points de navigation de l'aperçu et de la barre latérale ne sont plus décalés dans les conversations avec modifications en ligne ou retours en arrière (#561)
+- **quota** L'estimation à 100 % du quota hebdomadaire n'est plus beaucoup trop basse quand les échantillons sont nombreux (#548)
+- **subagents** Les sous-agents externes limitent les nouvelles tentatives lors de la compaction du contexte ou d'appels d'outils mal formés, et la conversation principale est toujours réveillée si l'hôte MCP s'arrête de façon inattendue (PR #543, PR #556)
+
 ### v2.21.0-beta.4
 
 **Nouveautés**

@@ -325,6 +325,30 @@ The extensions below are maintained and published independently by community aut
 
 ## Changelog
 
+### v2.21.0-beta.5
+
+**Features**
+- **accounts** When adding an account, if the browser cannot finish sign-in on its own, paste the localhost callback link from the address bar to continue
+- **accounts** Export this computer's accounts to a file and import them on another computer, choosing which accounts to include each way. Imported accounts are checked on the first switch and fall back to the previous account if invalid (Windows)
+- **accounts** Redesign the add-account dialog, which now lists the accounts found in a chosen file
+- **subagents** Send extra instructions to a running external subagent without stopping it, and let subagents ask the parent chat when they need a decision (PR #555)
+- **ui** Add a Restart Antigravity button to the quick panel and the full page (PR #558)
+- **plugins** Add Agent Team and Follow-up Suggestion Cards to the community plugin list (PR #557, PR #563)
+
+**Bug Fixes**
+- **composer** Fix sent messages coming back into the composer when you return to a chat (#516, #564, #565, PR #550)
+- **codex** Fix Microsoft Store Codex being reported as not installed when its detection timed out (#568)
+- **update** Fix in-app updates failing every time with "update in progress" (#475)
+- **accounts** The confirmation for turning on multi-account switching now says that rotating accounts to get around usage limits may violate Google Terms of Service (#567)
+- **macos** Fix every MCP tool call being blocked after installing on macOS (#554, PR #562)
+- **ui** Fix the voice mode button still showing when "Hide composer voice mode button" is on (#559, PR #560)
+- **subagents** Remove the square blue focus box in the subagent sidebar composer (#553)
+- **launcher** The startup prompt now gives the real reason, that Powertools did not load with Antigravity this time, instead of claiming an update (#547)
+- **ssh** Prefer a remote Node that supports statistics, and ask for Node.js 22.13 or later in session stats when it is too old (#539)
+- **outline** Fix misplaced navigation dots in Overview and the sidebar for chats with inline edits or rollbacks (#561)
+- **quota** Fix the weekly 100% quota estimate coming out far too low after many samples (#548)
+- **subagents** Cap retries when external subagents hit context compaction or malformed tool calls, and keep waking the parent chat after the MCP host exits unexpectedly (PR #543, PR #556)
+
 ### v2.21.0-beta.4
 
 **Features**

@@ -325,6 +325,30 @@ Các tiện ích dưới đây do tác giả cộng đồng duy trì và phát h
 
 ## Lịch sử phiên bản
 
+### v2.21.0-beta.5
+
+**Tính năng mới**
+- **accounts** Khi thêm tài khoản, nếu trình duyệt không tự hoàn tất đăng nhập, bạn có thể dán liên kết callback localhost trên thanh địa chỉ để tiếp tục
+- **accounts** Có thể xuất tài khoản trên máy này ra tệp và nhập vào máy khác, chọn tài khoản khi xuất và khi nhập. Tài khoản đã nhập được kiểm tra ở lần chuyển đầu tiên, nếu không hợp lệ sẽ quay lại tài khoản trước đó (Windows)
+- **accounts** Thiết kế lại hộp thoại thêm tài khoản, giờ sẽ liệt kê các tài khoản có trong tệp đã chọn
+- **subagents** Có thể gửi thêm chỉ dẫn cho tác tử con bên ngoài đang chạy mà không cần dừng lại, và tác tử con có thể hỏi cuộc trò chuyện chính khi cần quyết định (PR #555)
+- **ui** Thêm nút khởi động lại Antigravity vào bảng nhanh và trang đầy đủ (PR #558)
+- **plugins** Thêm Agent Team và Follow-up Suggestion Cards vào danh sách plugin cộng đồng (PR #557, PR #563)
+
+**Sửa lỗi**
+- **composer** Sửa lỗi tin nhắn đã gửi bị điền lại vào ô nhập khi quay lại cuộc trò chuyện (#516, #564, #565, PR #550)
+- **codex** Sửa lỗi Codex bản Microsoft Store bị báo là chưa cài đặt khi việc phát hiện mất quá nhiều thời gian (#568)
+- **update** Sửa lỗi cập nhật trong ứng dụng lần nào cũng thất bại với thông báo đang có bản cập nhật chạy (#475)
+- **accounts** Hộp xác nhận khi bật chuyển đổi nhiều tài khoản giờ nêu rõ rằng luân phiên tài khoản để vượt giới hạn sử dụng có thể vi phạm Điều khoản dịch vụ của Google (#567)
+- **macos** Sửa lỗi mọi lệnh gọi công cụ MCP bị chặn sau khi cài đặt trên macOS (#554, PR #562)
+- **ui** Sửa lỗi nút chế độ giọng nói vẫn hiển thị khi đã bật tùy chọn ẩn nút này (#559, PR #560)
+- **subagents** Bỏ khung xanh vuông xuất hiện khi chọn ô nhập liệu ở thanh bên tác tử con (#553)
+- **launcher** Thông báo khi khởi động giờ nêu đúng lý do là lần này Powertools không được tải cùng Antigravity, thay vì báo đã cập nhật (#547)
+- **ssh** Trên SSH ưu tiên Node từ xa có hỗ trợ thống kê; nếu quá cũ, phần thống kê phiên sẽ đề nghị nâng lên Node.js 22.13 trở lên (#539)
+- **outline** Sửa lỗi các chấm điều hướng trong Tổng quan và thanh bên bị lệch ở các cuộc trò chuyện có chỉnh sửa tại chỗ hoặc quay lui (#561)
+- **quota** Sửa lỗi ước tính 100% hạn mức tuần ra thấp hơn nhiều so với thực tế khi có nhiều mẫu (#548)
+- **subagents** Tác tử con bên ngoài giới hạn số lần thử lại khi nén ngữ cảnh hoặc gọi công cụ sai định dạng, và cuộc trò chuyện chính vẫn được đánh thức khi máy chủ MCP thoát bất ngờ (PR #543, PR #556)
+
 ### v2.21.0-beta.4
 
 **Tính năng mới**

@@ -325,6 +325,30 @@ Die folgenden Erweiterungen werden unabhängig von Community-Autoren gepflegt un
 
 ## Changelog
 
+### v2.21.0-beta.5
+
+**Neue Funktionen**
+- **accounts** Schließt der Browser die Anmeldung beim Hinzufügen eines Kontos nicht selbst ab, kann der localhost-Rückruflink aus der Adressleiste eingefügt werden
+- **accounts** Konten dieses Computers lassen sich in eine Datei exportieren und auf einem anderen Computer importieren, jeweils mit Auswahl der Konten. Importierte Konten werden beim ersten Wechsel geprüft; ist eines ungültig, wird zum vorherigen Konto zurückgekehrt (Windows)
+- **accounts** Der Dialog zum Hinzufügen von Konten ist überarbeitet und zeigt nach Auswahl einer Datei die darin enthaltenen Konten
+- **subagents** Laufenden externen Subagenten lassen sich zusätzliche Anweisungen schicken, ohne sie anzuhalten, und Subagenten können im übergeordneten Chat nachfragen, wenn sie eine Entscheidung brauchen (PR #555)
+- **ui** Neue Schaltfläche zum Neustart von Antigravity im Schnellpanel und auf der Vollseite (PR #558)
+- **plugins** Agent Team und Follow-up Suggestion Cards sind neu in der Liste der Community-Plugins (PR #557, PR #563)
+
+**Fehlerbehebungen**
+- **composer** Bereits gesendete Nachrichten erscheinen beim Zurückkehren in einen Chat nicht mehr erneut im Eingabefeld (#516, #564, #565, PR #550)
+- **codex** Codex aus dem Microsoft Store wird nicht mehr als nicht installiert gemeldet, wenn die Erkennung zu lange dauert (#568)
+- **update** In-App-Updates scheitern nicht mehr dauerhaft mit der Meldung, dass bereits ein Update läuft (#475)
+- **accounts** Die Bestätigung beim Einschalten des Kontowechsels weist jetzt darauf hin, dass das Wechseln zwischen Konten zum Umgehen von Nutzungslimits gegen die Nutzungsbedingungen von Google verstoßen kann (#567)
+- **macos** Nach der Installation unter macOS werden MCP-Werkzeugaufrufe nicht mehr alle blockiert (#554, PR #562)
+- **ui** Die Sprachmodus-Schaltfläche bleibt nicht mehr sichtbar, wenn die Option zum Ausblenden aktiviert ist (#559, PR #560)
+- **subagents** Der eckige blaue Fokusrahmen im Eingabefeld der Subagenten-Seitenleiste ist entfernt (#553)
+- **launcher** Der Startdialog nennt jetzt den tatsächlichen Grund, dass Powertools diesmal nicht mit Antigravity geladen wurde, statt ein Update zu melden (#547)
+- **ssh** Per SSH wird ein entferntes Node mit Statistikunterstützung bevorzugt; ist es zu alt, empfiehlt die Sitzungsstatistik Node.js 22.13 oder neuer (#539)
+- **outline** Navigationspunkte in der Übersicht und der Seitenleiste sitzen bei Chats mit Inline-Bearbeitungen oder Zurücksetzungen wieder richtig (#561)
+- **quota** Die Schätzung für 100 % des Wochenkontingents fällt bei vielen Messpunkten nicht mehr viel zu niedrig aus (#548)
+- **subagents** Externe Subagenten wiederholen Kontextverdichtung und fehlerhafte Werkzeugaufrufe nur noch begrenzt, und der übergeordnete Chat wird auch nach einem unerwarteten Ende des MCP-Hosts geweckt (PR #543, PR #556)
+
 ### v2.21.0-beta.4
 
 **Neue Funktionen**

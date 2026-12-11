@@ -325,6 +325,30 @@ As extensões abaixo são mantidas e publicadas de forma independente por autore
 
 ## Registro de alterações
 
+### v2.21.0-beta.5
+
+**Novos recursos**
+- **accounts** Ao adicionar uma conta, se o navegador não concluir o login sozinho, cole o link de retorno localhost da barra de endereço para continuar
+- **accounts** Exporte as contas deste computador para um arquivo e importe-as em outro, escolhendo quais contas incluir nos dois sentidos. As contas importadas são verificadas na primeira troca e, se forem inválidas, a conta anterior é restaurada (Windows)
+- **accounts** O diálogo de adicionar conta foi redesenhado e agora mostra as contas encontradas no arquivo escolhido
+- **subagents** Envie instruções extras a um subagente externo em execução sem pará-lo, e os subagentes podem perguntar à conversa principal quando precisarem de uma decisão (PR #555)
+- **ui** Novo botão para reiniciar o Antigravity no painel rápido e na página completa (PR #558)
+- **plugins** Agent Team e Follow-up Suggestion Cards foram adicionados à lista de plugins da comunidade (PR #557, PR #563)
+
+**Correções**
+- **composer** Mensagens já enviadas não voltam mais para o campo de entrada quando você retorna a uma conversa (#516, #564, #565, PR #550)
+- **codex** O Codex da Microsoft Store não aparece mais como não instalado quando a detecção demora demais (#568)
+- **update** As atualizações pelo app não falham mais sempre com o aviso de que já há uma atualização em andamento (#475)
+- **accounts** A confirmação ao ativar a troca entre várias contas agora informa que alternar contas para contornar os limites de uso pode violar os Termos de Serviço do Google (#567)
+- **macos** As chamadas de ferramentas MCP não são mais todas bloqueadas após instalar no macOS (#554, PR #562)
+- **ui** O botão do modo de voz não continua mais visível quando a opção para ocultá-lo está ativada (#559, PR #560)
+- **subagents** Removida a borda azul quadrada ao focar o campo de entrada da barra lateral de subagentes (#553)
+- **launcher** O aviso de inicialização agora mostra o motivo real, que o Powertools não foi carregado com o Antigravity desta vez, em vez de falar em atualização (#547)
+- **ssh** No SSH, um Node remoto com suporte às estatísticas é preferido e, se for antigo demais, as estatísticas da sessão pedem Node.js 22.13 ou mais recente (#539)
+- **outline** Os pontos de navegação da Visão geral e da barra lateral não ficam mais fora do lugar em conversas com edições inline ou reversões (#561)
+- **quota** A estimativa de 100% da cota semanal não sai mais baixa demais quando há muitas amostras (#548)
+- **subagents** Subagentes externos limitam as novas tentativas em compactação de contexto e chamadas de ferramenta malformadas, e a conversa principal continua sendo avisada se o host MCP fechar inesperadamente (PR #543, PR #556)
+
 ### v2.21.0-beta.4
 
 **Novos recursos**
