@@ -4317,6 +4317,58 @@ test('PR #92: update RPC methods use 18000 ms timeout alongside pricing.refresh'
   p.context.__agyPowertools.dispose();
 });
 
+test('Account export downloads the exact JSON through a temporary Blob URL and hides RPC errors', async () => {
+  const p = fontPage({ multiAccount: true });
+  const filename = 'agy-powertools-accounts-2026-12-11.json';
+  const content = JSON.stringify({ accounts: [{ email: 'fixture@example.test', credential: 'FAKE-credential\r\n' }] });
+  const downloads = [];
+  const revoked = [];
+  const create = p.document.createElement;
+  let rejectExport = false;
+  p.context.Blob = class MockBlob {
+    constructor(parts, options) {
+      assert.deepEqual(Array.from(parts), [content]);
+      assert.equal(options.type, 'application/json;charset=utf-8');
+    }
+  };
+  p.context.URL = { createObjectURL: () => 'blob:account-test', revokeObjectURL: url => revoked.push(url) };
+  p.context.setTimeout = (fn, ms) => {
+    if (ms === 1500) queueMicrotask(fn);
+    return 1;
+  };
+  p.document.createElement = tag => tag === 'a' ? {
+    style: {}, click() { downloads.push([this.download, this.href]); }, remove() { this.href = ''; }
+  } : create(tag);
+  const host = p.context.__agyPowertoolsHost;
+  const exportRequests = [];
+  const importRequests = [];
+  p.context.__agyPowertoolsHost = raw => {
+    const req = JSON.parse(raw);
+    if (req.method === 'accounts.importAccounts') {
+      importRequests.push([req.input, Object.hasOwn(req, 'selectedEmails') ? req.selectedEmails : 'all']);
+      return p.context.__agyPowertoolsReceive(req.id, { results: [] });
+    }
+    if (req.method !== 'accounts.exportAccounts') return host(raw);
+    exportRequests.push(Object.hasOwn(req, 'accountIds') ? req.accountIds : 'all');
+    p.context.__agyPowertoolsReceive(req.id, rejectExport ? { error: content } : { filename, content });
+  };
+  assert.deepEqual({ ...await p.env.exportAccounts() }, { ok: true });
+  assert.deepEqual(downloads, [[filename, 'blob:account-test']]);
+  assert.deepEqual(revoked, ['blob:account-test']);
+  assert.deepEqual({ ...await p.env.exportAccounts(['acct-a', 'acct-c']) }, { ok: true });
+  assert.deepEqual(exportRequests, ['all', ['acct-a', 'acct-c']]);
+  await p.env.importAccounts('{"fixture":1}');
+  await p.env.importAccounts('{"fixture":2}', ['beta@example.test']);
+  assert.deepEqual(importRequests, [['{"fixture":1}', 'all'], ['{"fixture":2}', ['beta@example.test']]]);
+  assert.equal(downloads.length, 2);
+  p.context.URL = {};
+  assert.deepEqual({ ...await p.env.exportAccounts() }, { exportError: 'export-failed' });
+  rejectExport = true;
+  assert.deepEqual({ ...await p.env.exportAccounts() }, { exportError: 'export-failed' });
+  assert.equal(downloads.length, 2);
+  p.context.__agyPowertools.dispose();
+});
+
 test('Issue #88: exportSettings/importSettings handle downloads, size guards, cross-OS missing fonts, and Settings UI renders clean feedback without middle dots', async () => {
   // Part A: native-ui env.exportSettings & env.importSettings
   const p = fontPage({ enabled: true, compact: true, language: 'zh-CN', pricingMode: 'standard', proxyEnabled: false, proxyUrl: '' });
@@ -5233,6 +5285,7 @@ test('accounts.syncActive switchMismatch surfaces a clear error toast without mi
   p.context.__agyPanels = value => { env = value; return { Sidebar: () => null, Page: () => null, dispose() {} }; };
 
   let lang = 'zh-CN';
+  let refreshTokenSwitchFailure;
   p.context.__agyPowertoolsHost = raw => {
     const req = JSON.parse(raw);
     queueMicrotask(() => {
@@ -5248,7 +5301,8 @@ test('accounts.syncActive switchMismatch surfaces a clear error toast without mi
             { id: 'acct-old', email: 'old@example.com', hasCredential: true },
             { id: 'acct-target', email: 'target@example.com', hasCredential: false }
           ],
-          switchMismatch: { expectedEmail: 'target@example.com', actualEmail: 'old@example.com' }
+          switchMismatch: { expectedEmail: 'target@example.com', actualEmail: 'old@example.com' },
+          refreshTokenSwitchFailure
         });
       } else {
         p.context.__agyPowertoolsReceive(req.id, { ok: true });
@@ -5273,6 +5327,16 @@ test('accounts.syncActive switchMismatch surfaces a clear error toast without mi
   assert.ok(enToast);
   assert.equal(enToast.message, 'Account switch failed: logged in as another account. Please re-login the target account.');
   assert.doesNotMatch(enToast.message, /[\u00b7\u2022\u2027\u30fb]/);
+
+  refreshTokenSwitchFailure = 'wrong-email';
+  await env.refreshAccountQuotas('acct-old');
+  assert.equal(toasts.findLast(t => t.tag === 'agy-account-switch-mismatch').message,
+    `${enToast.message} The email entered for this imported account may be wrong.`);
+
+  refreshTokenSwitchFailure = 'invalid-token';
+  await env.refreshAccountQuotas('acct-old');
+  assert.equal(toasts.findLast(t => t.tag === 'agy-account-switch-mismatch').message,
+    'The token is invalid or has expired. Restore the previous account from the sign-in page.');
 
   p.context.__agyPowertools.dispose();
 });
@@ -17133,8 +17197,11 @@ test('auth route discovers a saved previous account without initiating a switch'
   const p = page(true);
   const requests = [];
   const account = { id: 'previous', email: 'previous@example.com' };
+  const accounts = { accounts: [account], activeId: account.id };
   let mounted, panelsEnv;
+  let tick;
   let email = '';
+  p.context.setInterval = (fn, ms) => { if (ms === 2000) tick = fn; return 1; };
   p.context.location.pathname = '/onboarding';
   p.context.__agyInitialSettings = { enabled: true, multiAccount: true };
   p.context.__agyNativeAdapter.installPage = () => true;
@@ -17153,8 +17220,11 @@ test('auth route discovers a saved previous account without initiating a switch'
   p.context.__agyPowertoolsHost = raw => {
     const req = JSON.parse(raw);
     requests.push(req.method);
-    const result = req.method === 'accounts.previousWorking' ? { account }
-      : req.method === 'accounts.restorePrevious' ? { ok: true } : p.context.__agyInitialSettings;
+    let result = p.context.__agyInitialSettings;
+    if (req.method === 'accounts.previousWorking') result = { account };
+    if (req.method === 'accounts.restorePrevious') result = { ok: true };
+    if (req.method === 'accounts.list') result = { ...accounts, switchPending: true };
+    if (req.method === 'accounts.syncActive' && req.snapshot?.signedOut) result = { ...accounts, refreshTokenSwitchFailure: 'invalid-token' };
     queueMicrotask(() => p.context.__agyPowertoolsReceive(req.id, result));
   };
   vm.runInContext(source, p.context);
@@ -17162,6 +17232,11 @@ test('auth route discovers a saved previous account without initiating a switch'
   assert.equal(mounted?.type, Recovery);
   assert.equal(mounted.props.account.id, account.id);
   assert.equal(requests.filter(method => method === 'accounts.previousWorking').length, 1);
+  assert.equal(requests.some(method => ['accounts.switch', 'accounts.restorePrevious'].includes(method)), false);
+  tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(mounted.props.message, 'Token 无效或已失效，可在登录页恢复上一个账号');
+  assert.equal(mounted.props.account.id, account.id);
   assert.equal(requests.some(method => ['accounts.switch', 'accounts.restorePrevious'].includes(method)), false);
   await panelsEnv.switchAccount(account.id, { restorePrevious: true });
   assert.equal(requests.filter(method => method === 'accounts.restorePrevious').length, 1);

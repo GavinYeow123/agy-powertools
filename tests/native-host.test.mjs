@@ -874,6 +874,43 @@ test('previous account RPC permits only explicit recovery from a signed-out auth
   assert.deepEqual(restored, [account.id]);
 });
 
+test('Account transfer RPCs are local to native Windows and sanitize errors', async t => {
+  const input = '1//FAKE-host-rpc-test-only-1234';
+  const imports = [];
+  const exports = [];
+  const accountsStore = {
+    importAccounts(input, selectedEmails) {
+      imports.push([input, selectedEmails]);
+      throw new Error(input);
+    },
+    exportAccounts(accountIds) {
+      exports.push(accountIds);
+      if (accountIds) throw new Error(input);
+      return { filename: 'fixture.json', content: '{"version":1}' };
+    }
+  };
+  for (const { platform, wsl, remote, multiAccount = true } of [
+    { platform: 'win32' }, { platform: 'win32', remote: true }, { platform: 'win32', wsl: true },
+    { platform: 'darwin' }, { platform: 'win32', multiAccount: false }
+  ]) {
+    const { rpc } = await startHost(t, {
+      platform,
+      evaluateProbe: () => ({ result: { value: { isHub: true, ...(remote ? { sshKind: 'ssh', sshHost: 'fixture-host' } : {}) } } }),
+      settings: { multiAccount },
+      options: { accountsStore, wsl: wsl === true }
+    });
+    const local = !wsl && !remote && platform === 'win32' && multiAccount;
+    assert.deepEqual(await rpc('accounts.importAccounts', undefined, { input }), { importError: local ? 'save-failed' : 'unavailable' });
+    assert.deepEqual(await rpc('accounts.importAccounts', undefined, { input, selectedEmails: ['beta@example.test'] }),
+      { importError: local ? 'save-failed' : 'unavailable' });
+    assert.deepEqual(await rpc('accounts.exportAccounts', undefined, { accountIds: ['acct-a'] }), { exportError: local ? 'export-failed' : 'unavailable' });
+    assert.deepEqual(await rpc('accounts.exportAccounts'), local
+      ? { filename: 'fixture.json', content: '{"version":1}' } : { exportError: 'unavailable' });
+  }
+  assert.deepEqual(imports, [[input, undefined], [input, ['beta@example.test']]]);
+  assert.deepEqual(exports, [['acct-a'], undefined]);
+});
+
 test('sendHostReply keeps small replies inline, splits large replies on surrogate boundaries, and handles abort/errors', async () => {
   assert.equal(CDP_REPLY_CHUNK_CHARS, 4 * 1024 * 1024);
 
