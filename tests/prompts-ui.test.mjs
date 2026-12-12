@@ -175,6 +175,28 @@ test('prompt browser leaves button activation and Tab alone while search shortcu
   assert.deepEqual(inserted, ['Two']);
 });
 
+test('delete reports read failures and requires fresh confirmation after an error', async t => {
+  const messages = [];
+  let attempt = 0;
+  const { mgr, fake } = promptFixture(t, {
+    request: async method => {
+      assert.equal(method, 'prompts.delete');
+      if (++attempt === 1) return { ok: false, code: 'read-failed', error: 'Read failed' };
+      throw new Error('Disconnected');
+    },
+    notify: ({ message }) => messages.push(message)
+  });
+  mgr.openPopover();
+  for (const message of ['Read failed', 'Disconnected']) {
+    fake.findTestId('agy-prompt-detail-delete').props.onClick();
+    fake.findTestId('agy-prompt-confirm-delete').props.onClick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(messages.at(-1), message);
+    assert.ok(fake.findTestId('agy-prompt-detail-delete'));
+    assert.equal(fake.findTestId('agy-prompt-preview').children[0], 'One');
+  }
+});
+
 test('prompt import reports how many records were actually added, including zero', async t => {
   const messages = [];
   let added = 0;
